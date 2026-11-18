@@ -133,15 +133,54 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <MediaElement x:Name="Video"
                                   Grid.Row="0"
-                                  Style="{StaticResource MediaElementPreviewStyle}" />
-                    <StackPanel Grid.Row="1"
+                                  Style="{StaticResource MediaElementPreviewStyle}"
+                                  MediaOpened="Video_MediaOpened"
+                                  MediaEnded="Video_MediaEnded"
+                                  MediaFailed="Video_MediaFailed" />
+
+                    <Grid Grid.Row="1"
+                          Background="Transparent"
+                          Margin="0,12,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="txtTiempoActual"
+                                   Grid.Column="0"
+                                   Text="00:00"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,10,0"
+                                   FontFamily="Consolas" />
+                        <Slider x:Name="sliderProgreso"
+                                Grid.Column="1"
+                                Style="{StaticResource mediaSlider}"
+                                Minimum="0"
+                                Maximum="1"
+                                Value="0"
+                                IsEnabled="False"
+                                IsMoveToPointEnabled="True"
+                                PreviewMouseLeftButtonDown="SliderProgreso_PreviewMouseLeftButtonDown"
+                                PreviewMouseLeftButtonUp="SliderProgreso_PreviewMouseLeftButtonUp"
+                                ValueChanged="SliderProgreso_ValueChanged"
+                                ToolTip="Progreso de reproducción" />
+                        <TextBlock x:Name="txtDuracionTotal"
+                                   Grid.Column="2"
+                                   Text="00:00"
+                                   VerticalAlignment="Center"
+                                   Margin="10,0,0,0"
+                                   FontFamily="Consolas" />
+                    </Grid>
+
+                    <StackPanel Grid.Row="2"
                                 Orientation="Horizontal"
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
-                                Margin="0,12,0,0">
+                                Margin="0,8,0,0">
                         <Button Content="▶ Reproducir"
                                 Style="{StaticResource btnPlay}"
                                 Margin="0,0,8,0"
@@ -167,6 +206,7 @@
                                 TickFrequency="0.1"
                                 SmallChange="0.05"
                                 LargeChange="0.1"
+                                IsMoveToPointEnabled="True"
                                 ValueChanged="SliderVolumen_ValueChanged"
                                 ToolTip="Control de volumen" />
                     </StackPanel>

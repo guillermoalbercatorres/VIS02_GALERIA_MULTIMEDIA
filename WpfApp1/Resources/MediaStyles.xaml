@@ -12,9 +12,10 @@
         <Setter Property="Stretch" Value="Uniform" />
         <Setter Property="LoadedBehavior" Value="Manual" />
         <Setter Property="UnloadedBehavior" Value="Stop" />
+        <Setter Property="ScrubbingEnabled" Value="True" />
     </Style>
 
-    <Style x:Key="btnPlay" TargetType="Button">
+    <Style x:Key="btnPlay" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{DynamicResource ButtonBackgroundBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AppForegroundBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />

@@ -5,8 +5,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace WpfApp1
 {
@@ -17,6 +19,10 @@ namespace WpfApp1
     {
         private string ruta = string.Empty;
         private string markdownActual = string.Empty;
+        private readonly DispatcherTimer timerMultimedia;
+        private bool arrastrandoProgreso = false;
+        private bool actualizandoProgresoInterno = false;
+        private bool mediaCargado = false;
 
         /// <summary>
         /// Permite a la ventana principal forzar el cierre definitivo al salir de la aplicación.
@@ -27,6 +33,11 @@ namespace WpfApp1
         public DETAILWIN()
         {
             InitializeComponent();
+            timerMultimedia = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(250)
+            };
+            timerMultimedia.Tick += TimerMultimedia_Tick;
         }
 
         // Constructor que recibe la ruta inicial que le envía NAVEWIN
@@ -84,10 +95,10 @@ namespace WpfApp1
 
             ruta = nuevaRuta;
             Title = $"NaviVision - {Path.GetFileName(nuevaRuta)}";
+            txtNombreArchivo.Text = Path.GetFileName(nuevaRuta);
             markdownActual = string.Empty;
             Imagen.Source = null;
-            Video.Stop();
-            Video.Source = null;
+            DetenerYLiberarMedia();
             textoBloque.Clear();
             MostrarPanel(panelVacio);
 
@@ -117,12 +128,14 @@ namespace WpfApp1
                     case ".wmv":
                     case ".mkv":
                         MostrarPanel(panelMultimedia);
-                        Video.Source = new Uri(nuevaRuta, UriKind.Absolute);
                         if (sliderVolumen != null)
                         {
                             Video.Volume = sliderVolumen.Value;
                         }
-                        txtEstado.Text = "Archivo multimedia cargado. Pulsa Reproducir para comenzar.";
+                        Video.Source = new Uri(nuevaRuta, UriKind.Absolute);
+                        Video.Play();
+                        timerMultimedia.Start();
+                        txtEstado.Text = "Reproduciendo archivo multimedia...";
                         break;
 
                     case ".txt":
@@ -177,19 +190,43 @@ namespace WpfApp1
         /// </summary>
         protected override void OnClosing(CancelEventArgs e)
         {
-            Video.Stop();
             if (!ForzarCierre)
             {
                 e.Cancel = true;
-                this.Hide();
+                OcultarYEnfocarPrincipal();
+            }
+            else
+            {
+                DetenerYLiberarMedia();
             }
             base.OnClosing(e);
         }
 
         private void Button_Cerrar_Click(object sender, RoutedEventArgs e)
         {
-            Video.Stop();
+            OcultarYEnfocarPrincipal();
+        }
+
+        private void OcultarYEnfocarPrincipal()
+        {
+            DetenerYLiberarMedia();
             this.Hide();
+
+            if (this.Owner != null)
+            {
+                if (!this.Owner.IsVisible)
+                {
+                    this.Owner.Show();
+                }
+
+                if (this.Owner.WindowState == WindowState.Minimized)
+                {
+                    this.Owner.WindowState = WindowState.Normal;
+                }
+
+                this.Owner.Activate();
+                this.Owner.Focus();
+            }
         }
 
         private void ScrollViewer_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
@@ -297,19 +334,155 @@ namespace WpfApp1
             }
         }
 
+        private void DetenerYLiberarMedia()
+        {
+            timerMultimedia.Stop();
+            mediaCargado = false;
+            Video.Stop();
+            Video.Close();
+            Video.Source = null;
+
+            actualizandoProgresoInterno = true;
+            sliderProgreso.Value = 0;
+            sliderProgreso.Maximum = 1;
+            sliderProgreso.IsEnabled = false;
+            actualizandoProgresoInterno = false;
+
+            txtTiempoActual.Text = "00:00";
+            txtDuracionTotal.Text = "00:00";
+        }
+
+        private static string FormatearTiempo(TimeSpan tiempo)
+        {
+            return tiempo.TotalHours >= 1
+                ? tiempo.ToString(@"hh\:mm\:ss")
+                : tiempo.ToString(@"mm\:ss");
+        }
+
+        private void TimerMultimedia_Tick(object? sender, EventArgs e)
+        {
+            if (!arrastrandoProgreso && mediaCargado && Video.Source != null && Video.NaturalDuration.HasTimeSpan)
+            {
+                actualizandoProgresoInterno = true;
+                sliderProgreso.Value = Video.Position.TotalSeconds;
+                actualizandoProgresoInterno = false;
+                txtTiempoActual.Text = FormatearTiempo(Video.Position);
+            }
+        }
+
+        private void Video_MediaOpened(object sender, RoutedEventArgs e)
+        {
+            mediaCargado = true;
+            if (Video.NaturalDuration.HasTimeSpan)
+            {
+                TimeSpan duracion = Video.NaturalDuration.TimeSpan;
+                actualizandoProgresoInterno = true;
+                sliderProgreso.Maximum = Math.Max(1, duracion.TotalSeconds);
+                sliderProgreso.Value = 0;
+                sliderProgreso.IsEnabled = true;
+                actualizandoProgresoInterno = false;
+                txtDuracionTotal.Text = FormatearTiempo(duracion);
+            }
+            else
+            {
+                sliderProgreso.IsEnabled = false;
+                txtDuracionTotal.Text = "--:--";
+            }
+
+            txtTiempoActual.Text = FormatearTiempo(Video.Position);
+        }
+
+        private void Video_MediaEnded(object sender, RoutedEventArgs e)
+        {
+            timerMultimedia.Stop();
+            Video.Stop();
+
+            actualizandoProgresoInterno = true;
+            sliderProgreso.Value = 0;
+            actualizandoProgresoInterno = false;
+
+            txtTiempoActual.Text = "00:00";
+            txtEstado.Text = "Reproducción finalizada.";
+        }
+
+        private void Video_MediaFailed(object? sender, ExceptionRoutedEventArgs e)
+        {
+            timerMultimedia.Stop();
+            mediaCargado = false;
+            sliderProgreso.IsEnabled = false;
+
+            string detalle = e.ErrorException?.Message ?? "Formato o códec no compatible con el visor integrado.";
+            txtEstado.Text = $"No se pudo reproducir el archivo: {detalle}";
+            MessageBox.Show(
+                $"No se pudo reproducir el archivo multimedia en el visor integrado.\n\nDetalle: {detalle}\n\nPuedes probar con 'Abrir externamente'.",
+                "Error de reproducción",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+
+        private void SliderProgreso_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            arrastrandoProgreso = true;
+        }
+
+        private void SliderProgreso_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            arrastrandoProgreso = false;
+            if (mediaCargado && Video.Source != null && Video.NaturalDuration.HasTimeSpan)
+            {
+                Video.Position = TimeSpan.FromSeconds(sliderProgreso.Value);
+                txtTiempoActual.Text = FormatearTiempo(Video.Position);
+            }
+        }
+
+        private void SliderProgreso_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (actualizandoProgresoInterno || !mediaCargado || Video.Source == null || !Video.NaturalDuration.HasTimeSpan)
+                return;
+
+            TimeSpan nuevaPosicion = TimeSpan.FromSeconds(e.NewValue);
+            txtTiempoActual.Text = FormatearTiempo(nuevaPosicion);
+
+            if (!arrastrandoProgreso)
+            {
+                Video.Position = nuevaPosicion;
+            }
+        }
+
         private void BtnPlay_Click(object sender, RoutedEventArgs e)
         {
-            Video.Play();
+            if (Video.Source != null)
+            {
+                Video.Play();
+                timerMultimedia.Start();
+                txtEstado.Text = "Reproduciendo...";
+            }
         }
 
         private void BtnPause_Click(object sender, RoutedEventArgs e)
         {
-            Video.Pause();
+            if (Video.Source != null)
+            {
+                Video.Pause();
+                timerMultimedia.Stop();
+                txtEstado.Text = "Reproducción en pausa.";
+            }
         }
 
         private void BtnStop_Click(object sender, RoutedEventArgs e)
         {
-            Video.Stop();
+            if (Video.Source != null)
+            {
+                Video.Stop();
+                timerMultimedia.Stop();
+
+                actualizandoProgresoInterno = true;
+                sliderProgreso.Value = 0;
+                actualizandoProgresoInterno = false;
+
+                txtTiempoActual.Text = "00:00";
+                txtEstado.Text = "Reproducción detenida.";
+            }
         }
 
         private void BtnAbrirExterno_Click(object sender, RoutedEventArgs e)
